@@ -1,0 +1,13 @@
+[
+  {
+    "name": "greet",
+    "description": "Returns a greeting for a given name",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name to greet" }
+      },
+      "required": ["name"]
+    }
+  }
+]

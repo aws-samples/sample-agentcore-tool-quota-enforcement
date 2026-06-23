@@ -1,0 +1,11 @@
+node_modules/
+cdk.out/
+*.js
+!cdk.json
+*.d.ts
+.DS_Store
+__pycache__/
+*.pyc
+.ash/
+.holmesignore
+APG/

@@ -1,0 +1,21 @@
+{
+  "name": "tool-quota-enforcement",
+  "version": "1.0.0",
+  "description": "Enforce tool usage quotas using AWS Agent Registry metadata and AgentCore Gateway interceptors",
+  "scripts": {
+    "build": "tsc",
+    "deploy": "python3 scripts/deploy.py",
+    "test": "python3 scripts/test_quota.py",
+    "destroy": "python3 scripts/destroy.py"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.260.0",
+    "constructs": "^10.0.0",
+    "source-map-support": "^0.5.21"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.6.0",
+    "aws-cdk": "^2.260.0"
+  }
+}
