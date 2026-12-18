@@ -1,3 +1,4 @@
 # Python dependencies for deployment and test scripts
-boto3>=1.42.0
+# agent-registry / agent-registry-control clients (GA) and record custom metadata require boto3 >= 1.43.104
+boto3>=1.43.104
 requests>=2.31.0

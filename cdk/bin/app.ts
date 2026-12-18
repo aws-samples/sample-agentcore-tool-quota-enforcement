@@ -9,6 +9,7 @@ if (!registryArn) {
   throw new Error('Missing context: registryArn. Use: npm run deploy');
 }
 
+cdk.Tags.of(app).add('project', 'tool-quota-enforcement');
 new ToolQuotaStack(app, 'ToolQuotaStack', {
   registryArn,
   env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION },

@@ -1,6 +1,5 @@
-"""EventBridge-triggered Lambda that validates quota metadata on registry records."""
+"""EventBridge-triggered Lambda that validates the quota on submitted Gateway target records."""
 
-import json
 import logging
 import os
 
@@ -13,8 +12,9 @@ logger.setLevel(logging.INFO)
 REGISTRY_ARN = os.environ["REGISTRY_ARN"]
 REGISTRY_ID = REGISTRY_ARN.rsplit("/", 1)[-1]
 VALID_COST_TIERS = {"low", "medium", "high", "premium"}
+TARGET_RECORD_TYPES = {"MCP", "AGENT"}
 
-client = boto3.client("bedrock-agentcore-control")
+client = boto3.client("agent-registry-control")
 
 
 def handler(event, context):
@@ -23,20 +23,19 @@ def handler(event, context):
     registry_id = detail.get("registryId", REGISTRY_ID)
     if not record_id:
         return
+    if registry_id not in (REGISTRY_ID, REGISTRY_ARN):
+        # The rule only matches this registry; this keeps the function safe if it is reused.
+        logger.info(f"Ignoring record {record_id} from another registry: {registry_id}")
+        return
 
     try:
+        # Returns the latest revision, which is the one waiting for approval
         record = client.get_registry_record(registryId=registry_id, recordId=record_id)
     except ClientError as e:
         logger.error(f"Failed to fetch record {record_id}: {e}")
         return
 
-    content = record.get("descriptors", {}).get("custom", {}).get("inlineContent", "{}")
-    try:
-        metadata = json.loads(content) if content else {}
-    except json.JSONDecodeError:
-        metadata = {}
-
-    errors = _validate(metadata)
+    errors = _validate(record)
     if errors:
         feedback = "Quota validation failed:\n" + "\n".join(f"  - {e}" for e in errors)
         client.update_registry_record_status(registryId=registry_id, recordId=record_id, status="REJECTED", statusReason=feedback[:1000])
@@ -46,22 +45,31 @@ def handler(event, context):
         logger.info(f"APPROVED {record_id}")
 
 
-def _validate(metadata: dict) -> list[str]:
+def _validate(record: dict) -> list[str]:
     errors = []
-    if "schema_version" not in metadata:
-        errors.append("Missing: schema_version")
-    quotas = metadata.get("quotas", {})
-    if not quotas:
-        errors.append("Missing: quotas")
-    else:
-        if not any(isinstance(t, dict) and t.get("calls_per_hour", 0) > 0 for t in quotas.values()):
-            errors.append("At least one quota tier must have calls_per_hour > 0")
-        for name, tier in quotas.items():
-            if isinstance(tier, dict) and tier.get("burst_limit", 0) > tier.get("calls_per_hour", 0) > 0:
-                errors.append(f"Tier '{name}': burst_limit > calls_per_hour")
+    if record.get("recordType") not in TARGET_RECORD_TYPES:
+        errors.append(f"Record type must be one of {sorted(TARGET_RECORD_TYPES)} (one record per Gateway target)")
+    metadata = record.get("customMetadata") or {}
+
+    def number(field, required=False):
+        value = metadata.get(field)
+        if value is None or value == "":
+            if required:
+                errors.append(f"Missing: {field}")
+            return None
+        if not (str(value).isascii() and str(value).isdecimal()):
+            errors.append(f"{field} must be a whole number of 0 or more, got '{value}'")
+            return None
+        return int(value)
+
+    calls_per_hour = number("calls_per_hour", required=True)
+    burst_limit = number("burst_limit")
+    number("cooldown_seconds")
+    if calls_per_hour and burst_limit and burst_limit > calls_per_hour:
+        errors.append("burst_limit > calls_per_hour")
     cost_tier = metadata.get("cost_tier")
     if not cost_tier:
         errors.append("Missing: cost_tier")
     elif cost_tier not in VALID_COST_TIERS:
-        errors.append(f"Invalid cost_tier: '{cost_tier}'")
+        errors.append(f"Invalid cost_tier: '{cost_tier}' (expected one of {sorted(VALID_COST_TIERS)})")
     return errors

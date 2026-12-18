@@ -3,32 +3,16 @@ set -euo pipefail
 
 echo "=== Setup: Creating Agent Registry ==="
 
-REGION="${AWS_REGION:-${CDK_DEFAULT_REGION:-us-east-1}}"
-
-python3 -c "
-import boto3, json, os
-from botocore.exceptions import ClientError
-
-REGION = os.environ.get('AWS_REGION', os.environ.get('CDK_DEFAULT_REGION', 'us-east-1'))
-NAME = 'tool-quota-registry'
-ctrl = boto3.client('bedrock-agentcore-control', region_name=REGION)
-
-# Check existing
-for r in ctrl.list_registries().get('registries', []):
-    if r['name'] == NAME:
-        print(f'  Registry already exists: {r[\"registryArn\"]}')
-        open('/tmp/tool-quota-registry-arn.txt','w').write(r['registryArn'])
-        raise SystemExit(0)
-
-resp = ctrl.create_registry(
-    name=NAME,
-    description='Registry for tools with quota metadata enforcement',
-    authorizerType='AWS_IAM',
-    approvalConfiguration={'autoApproval': False},
-)
-arn = resp['registryArn']
-print(f'  Created registry: {arn}')
-open('/tmp/tool-quota-registry-arn.txt','w').write(arn)
-"
-
+# Single source of truth for the registry and its quota metadata schema: cdk/scripts/quota_registry.py
+SCRIPTS_DIR="$(cd "$(dirname "$0")/../cdk/scripts" && pwd)"
+# The registry ARN is handed to deploy.sh through a file in the repo (not a shared /tmp path)
+ARN_FILE="$(cd "$(dirname "$0")/.." && pwd)/.registry-arn"
+PYTHONPATH="$SCRIPTS_DIR" ARN_FILE="$ARN_FILE" python3 -c '
+import os
+import quota_registry as qr
+arn, _ = qr.ensure_registry()
+print(f"  Registry: {arn}")
+with open(os.environ["ARN_FILE"], "w") as f:
+    f.write(arn)
+'
 echo "=== Setup complete ==="

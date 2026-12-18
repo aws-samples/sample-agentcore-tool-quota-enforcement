@@ -9,3 +9,14 @@ __pycache__/
 .ash/
 .holmesignore
 APG/
+.agents/
+# Local threat model reports (not shared)
+.threatmodel/
+Threat_Model_*
+# Registry ARN handed from scripts/setup.sh to scripts/deploy.sh
+.registry-arn
+# Local working files (not part of the sample)
+Security_Review_Report_*.md
+MIGRATION_PLAN.md
+APG.zip
+blog.md
